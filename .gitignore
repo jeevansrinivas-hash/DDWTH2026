@@ -1,0 +1,21 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime data
+backend/data/logs/
+backend/data/calibration.json
+backend/data/models/*.pt
+runs/
+dataset/
+aruco_markers/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Secrets / editor
+.env
+.vscode/settings.json

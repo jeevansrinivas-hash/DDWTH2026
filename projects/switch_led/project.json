@@ -1,0 +1,62 @@
+{
+  "id": "switch_led",
+  "title": "Switch-controlled LED (ESP32)",
+  "summary": "A switch on GPIO {switch_pin} turns on an LED driven from GPIO {led_pin} through a 220 ohm resistor.",
+  "board": "esp32_devkitc",
+  "source": "curated",
+  "parts": [
+    {"cls": "esp32_board", "qty": 1},
+    {"cls": "breadboard", "qty": 1},
+    {"cls": "resistor", "qty": 1, "spec": "220 ohm"},
+    {"cls": "led", "qty": 1},
+    {"cls": "push_button", "qty": 1},
+    {"cls": "jumper_wire", "qty": 2}
+  ],
+  "steps": [
+    {
+      "id": 1,
+      "title": "Seat the ESP32 on the breadboard",
+      "instruction": "Press the ESP32 into the breadboard so it straddles the centre gap, USB port facing you. Plug its USB cable into the laptop.",
+      "explain": "The centre gap separates the two rows of pins so they aren't shorted together. The USB cable powers the board and lets JARVIS read its pins during the checks.",
+      "parts_needed": ["esp32_board", "breadboard"],
+      "check": {"type": "part_present", "cls": "esp32_board"},
+      "schematic": "1"
+    },
+    {
+      "id": 2,
+      "title": "Add the resistor",
+      "instruction": "Put one lead of the 220 ohm resistor in the same row as GPIO {led_pin}, and the other lead in an empty row.",
+      "explain": "The resistor limits current through the LED to about 5-10 mA. Without it, the LED and the GPIO pin can be damaged.",
+      "parts_needed": ["resistor"],
+      "check": {"type": "part_present", "cls": "resistor"},
+      "schematic": "2"
+    },
+    {
+      "id": 3,
+      "title": "Add the LED",
+      "instruction": "Put the LED's long leg (anode) in the resistor's free row and the short leg (cathode) in the GND rail. Jumper the GND rail to a GND pin.",
+      "explain": "An LED only conducts one way: from the long leg to the short leg. JARVIS checks this by blinking GPIO {led_pin} and watching the LED.",
+      "parts_needed": ["led", "jumper_wire"],
+      "check": {"type": "led_on_pin", "pin": "{led_pin}"},
+      "schematic": "3"
+    },
+    {
+      "id": 4,
+      "title": "Add the switch",
+      "instruction": "Connect one leg of the push button to GPIO {switch_pin} and the other leg to the GND rail.",
+      "explain": "The ESP32's internal pull-up holds GPIO {switch_pin} HIGH. Closing the switch connects it to GND, so the pin reads LOW. JARVIS watches that pin while you press.",
+      "parts_needed": ["push_button"],
+      "check": {"type": "input_on_pin", "pin": "{switch_pin}"},
+      "schematic": "4"
+    },
+    {
+      "id": 5,
+      "title": "Final test",
+      "instruction": "Press the switch three times. The LED should light while the switch is closed.",
+      "explain": "The board now runs the finished program: it reads GPIO {switch_pin} and drives GPIO {led_pin}. The camera confirms the LED lights each time.",
+      "parts_needed": [],
+      "check": {"type": "final_function", "in_pin": "{switch_pin}", "out_pin": "{led_pin}"},
+      "schematic": "5"
+    }
+  ]
+}
