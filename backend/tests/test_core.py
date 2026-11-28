@@ -4,7 +4,7 @@ import time
 import numpy as np
 
 from jarvis.ai.commands import parse_command
-from jarvis.ai.intake import load_curated, offline_intake
+from jarvis.ai.intake import load_curated, offline_intake, plan_from_gpt
 from jarvis.arm.kinematics import Kinematics
 from jarvis.arm.planner import ArmReadiness, validate_fetch
 from jarvis.catalog import BOARDS, resolve_class
@@ -138,3 +138,12 @@ def test_sim_switch_levels():
     assert scene.level(33) == 0 and scene.level(32) == 1
     time.sleep(0.65)
     assert scene.level(33) == 1
+
+
+def test_gpt_curated_pins_accept_dict_or_list():
+    # GPT has returned pins both as {"switch": 33, "led": 26} and as a bare list in role order.
+    for pins in ({"switch": 33, "led": 26}, [33, 26], ["33", "26"]):
+        plan, question = plan_from_gpt({"curated": "switch_led", "pins": pins})
+        assert question is None and plan.pins == {"switch": 33, "led": 26}
+    plan, _ = plan_from_gpt({"curated": "switch_led", "pins": "32 and 25"})  # unusable -> defaults
+    assert plan.pins == {"switch": 32, "led": 25}

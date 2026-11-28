@@ -233,7 +233,7 @@ class Session:
             try:
                 res = await self.ai.intake(req, pi["manual"], pi["images"], BOARDS["esp32_devkitc"].safe_io, CURATED)
                 plan, question = plan_from_gpt(res)
-            except (AssistantError, ValidationError, KeyError, TypeError, ValueError) as e:
+            except (AssistantError, ValidationError, KeyError, TypeError, ValueError, AttributeError) as e:
                 self.log.add("error", f"GPT intake failed: {e}")
                 self.say("GPT couldn't plan this, so I'm using my offline setup.", kind="warn")
         if plan is None and question is None:

@@ -38,7 +38,8 @@ INTAKE_PROMPT = """You are JARVIS, planning an electronics build for a workbench
 Return ONLY a JSON object with keys: "question", "curated", "pins", "plan".
 - If a detail needed for the next step is missing or ambiguous (e.g. which GPIO), set "question" to ONE short,
   targeted question and the other keys to null.
-- If the request matches a curated project, set "curated" to its id and "pins" to the pin numbers, plan null.
+- If the request matches a curated project, set "curated" to its id, plan null, and "pins" to an object mapping
+  each pin role named in that project's description to its GPIO number, e.g. {"switch": 32, "led": 25}.
 - Otherwise set "plan" to {"title","summary","board","parts":[{"cls","qty","spec"}],"steps":[{"title",
   "instruction","explain","parts_needed":[cls],"check":{"type",...}}]}.
 Part classes (use exactly): %(classes)s. Parts outside this list may be included with their own descriptive
@@ -62,8 +63,10 @@ class Assistant:
         self.client = None
         if os.getenv("OPENAI_API_KEY"):
             try:
-                from openai import AsyncOpenAI
-                self.client = AsyncOpenAI()
+                from openai import AsyncOpenAI, Timeout
+                # The library default allows only 5 s to connect but 10 min to answer. A relay over venue
+                # Wi-Fi needs longer to connect, and a stuck reply should fall back to offline mode quickly.
+                self.client = AsyncOpenAI(timeout=Timeout(45.0, connect=12.0), max_retries=2)
             except Exception as e:  # pragma: no cover
                 log.add("error", f"OpenAI client unavailable: {e}")
 

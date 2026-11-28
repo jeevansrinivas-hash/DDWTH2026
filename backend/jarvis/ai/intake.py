@@ -35,9 +35,27 @@ def extract_manual(filename: str, data: bytes) -> tuple[str, list[str], str | No
     return "", [], f"Unsupported manual format '{ext}'. Use PDF, text/markdown, or a photo."
 
 
-def load_curated(pid: str, pins: dict[str, int]) -> ProjectPlan:
+def _pin_map(pid: str, pins) -> dict[str, int]:
+    """Normalise GPT's pins into {role: gpio}. Accepts a dict, or a list in the curated role order
+    (e.g. [32, 25] -> switch, led); anything else falls back to the defaults."""
+    roles = list(DEFAULT_PINS.get(pid, {}))
+    if isinstance(pins, (list, tuple)):
+        pins = dict(zip(roles, pins))
+    if not isinstance(pins, dict):
+        return {}
+    out = {}
+    for k, v in pins.items():
+        if k in roles and v is not None:
+            try:
+                out[k] = int(v)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def load_curated(pid: str, pins) -> ProjectPlan:
     raw = (PROJECTS_DIR / pid / "project.json").read_text(encoding="utf-8")
-    p = {**DEFAULT_PINS.get(pid, {}), **{k: int(v) for k, v in (pins or {}).items() if v is not None}}
+    p = {**DEFAULT_PINS.get(pid, {}), **_pin_map(pid, pins)}
     for k, v in p.items():
         raw = raw.replace(f'"{{{k}_pin}}"', str(v)).replace(f"{{{k}_pin}}", str(v))
     plan = ProjectPlan.model_validate(json.loads(raw))

@@ -13,9 +13,14 @@ export function makeRecognizer(onText, onState) {
   return r
 }
 
+// Speak the whole reply. Long utterances can stall in Chrome, so queue it sentence by sentence
+// instead of cutting it off.
 export function speak(text) {
   if (!window.speechSynthesis) return
-  const u = new SpeechSynthesisUtterance(text.replace(/[*_`#]/g, '').slice(0, 400))
+  const clean = text.replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim()
+  const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean]
   window.speechSynthesis.cancel()
-  window.speechSynthesis.speak(u)
+  for (const p of parts) {
+    if (p.trim()) window.speechSynthesis.speak(new SpeechSynthesisUtterance(p.trim()))
+  }
 }
