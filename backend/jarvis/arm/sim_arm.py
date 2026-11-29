@@ -1,4 +1,4 @@
-"""In-process stand-in for the DUM-E firmware. Same JSON-lines protocol, limits, ramping and watchdog
+"""In-process stand-in for the arm firmware. Same JSON-lines protocol, limits, ramping and watchdog
 as firmware/dume_arm/dume_arm.ino, plus fault injection for rehearsals."""
 from __future__ import annotations
 

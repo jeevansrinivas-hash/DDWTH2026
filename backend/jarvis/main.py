@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from contextlib import asynccontextmanager
 
 import cv2
@@ -28,7 +29,7 @@ async def lifespan(app: FastAPI):
     await S.stop()
 
 
-app = FastAPI(title="JARVIS & DUM-E", lifespan=lifespan)
+app = FastAPI(title="Octo", lifespan=lifespan)
 
 
 def _v(v: Verdict) -> JSONResponse:
@@ -58,6 +59,16 @@ async def project_demo():
     data = (PROJECTS_DIR / "switch_led" / "manual.md").read_bytes()
     await S.start_project("Help me build the switch and LED kit.", "manual.md", data)
     return {"ok": True}
+
+
+@app.post("/api/step/look")
+async def step_look():
+    return _v(await S.check_wiring())
+
+
+@app.post("/api/project/ideas")
+async def project_ideas():
+    return _v(await S.suggest_projects())
 
 
 @app.post("/api/project/reset")
@@ -136,6 +147,81 @@ async def calibrate_table():
     return _v(await S.calibrate_table())
 
 
+@app.post("/api/calibrate/manual")
+async def calibrate_manual(body: dict = Body(...)):
+    return _v(await S.calibrate_manual(body.get("corners") or []))
+
+
+@app.post("/api/calibrate/base")
+async def calibrate_base(body: dict = Body(default={})):
+    return _v(S.calibrate_base(body.get("point")))
+
+
+@app.post("/api/calibrate/spot")
+async def calibrate_spot(body: dict = Body(...)):
+    p = body.get("point") or []
+    if len(p) != 2:
+        return _v(Verdict(False, "bad_point", "Click a spot on the camera image."))
+    return _v(S.add_spot(p, str(body.get("name", ""))))
+
+
+@app.post("/api/calibrate/spots/clear")
+async def calibrate_spots_clear():
+    return _v(S.clear_spots())
+
+
+@app.post("/api/calibrate/lock")
+async def calibrate_lock(body: dict = Body(default={})):
+    on = bool(body.get("on", True))
+    S.calib.set_locked(on)
+    S.mark_dirty()
+    return {"ok": True, "message": "Grid locked: it stays exactly where it is (for a camera on a fixed stand)."
+            if on else "Grid unlocked: it follows the table again if the camera moves."}
+
+
+@app.post("/api/calibrate/rotate")
+async def calibrate_rotate():
+    return _v(S.rotate_grid())
+
+
+@app.post("/api/calibrate/size")
+async def calibrate_size(body: dict = Body(...)):
+    return _v(S.set_surface_size(body.get("width"), body.get("depth")))
+
+
+@app.post("/api/calibrate/reset")
+async def calibrate_reset():
+    return _v(S.reset_calibration())
+
+
+@app.post("/api/dataset/capture")
+async def dataset_capture():
+    return _v(await S.capture_training())
+
+
+@app.post("/api/dataset/undo")
+async def dataset_undo():
+    return _v(S.undo_training())
+
+
+@app.get("/api/dataset/last.jpg")
+async def dataset_last():
+    data = await asyncio.to_thread(S.dataset.preview)
+    if data is None:
+        return Response(status_code=404)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/cameras")
+async def cameras():
+    return S.cameras()
+
+
+@app.post("/api/camera")
+async def camera(body: dict = Body(...)):
+    return _v(await S.switch_camera(str(body.get("camera", "auto"))))
+
+
 @app.post("/api/calibrate/arm/{action}")
 async def calibrate_arm(action: str, body: dict = Body(default={})):
     return _v(S.arm_calibration(action, body))
@@ -144,6 +230,14 @@ async def calibrate_arm(action: str, body: dict = Body(default={})):
 @app.post("/api/sim/{action}")
 async def sim(action: str, body: dict = Body(default={})):
     return _v(S.sim_action(action, body))
+
+
+@app.get("/api/wiring/{stage}.svg")
+async def wiring(stage: int):
+    svg = S.wiring_svg(stage - 1)
+    if svg is None:
+        return Response(status_code=404)
+    return Response(svg, media_type="image/svg+xml")
 
 
 @app.get("/api/schematic/{stage}.svg")
@@ -166,6 +260,30 @@ async def video(request: Request):
                 b = buf.tobytes()
                 yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(b)).encode()
                        + b"\r\n\r\n" + b + b"\r\n")
+
+    return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.post("/api/twin/{action}")
+async def twin_action(action: str, body: dict = Body(default={})):
+    return _v(S.sim_do(action, body))
+
+
+@app.get("/twin.mjpg")
+async def twin(request: Request):
+    """The digital twin: the simulator's top-down view, built from what the real camera sees."""
+    async def gen():
+        last = time.monotonic()
+        while not await request.is_disconnected():
+            now = time.monotonic()
+            img = await asyncio.to_thread(S.twin.render, S.twin_view(now - last))
+            last = now
+            ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if ok:
+                b = buf.tobytes()
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(b)).encode()
+                       + b"\r\n\r\n" + b + b"\r\n")
+            await asyncio.sleep(0.08)
 
     return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame")
 

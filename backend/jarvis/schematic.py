@@ -49,3 +49,47 @@ def switch_led_svg(stage: int, pins: dict[str, int], switch_cls: str = "push_but
         parts.append(f'<text x="200" y="210" fill="{HI}" font-size="12" text-anchor="middle" '
                      f'font-family="sans-serif">Close the switch: GPIO {sw} LOW, so GPIO {led} drives the LED</text>')
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 220">{"".join(parts)}</svg>'
+
+
+WIRE_COLORS = {"red": "#ef4444", "black": "#94a3b8", "yellow": "#facc15", "green": "#22c55e", "blue": "#3b82f6",
+               "white": "#f1f5f9", "orange": "#f97316", "purple": "#a855f7", "grey": "#9ca3af", "gray": "#9ca3af",
+               "brown": "#b45309", "pink": "#ec4899"}
+
+
+def _esc(t: str) -> str:
+    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def wiring_svg(now: list, before: list | None = None, title: str = "") -> str:
+    """Connection diagram for any project: one row per wire, from -> to, in the wire's colour.
+    Wires added in this step are bright; wires from earlier steps are dimmed underneath, so the whole
+    circuit so far is visible. `now` / `before`: objects with frm, to, color, note."""
+    rows = [(w, False) for w in (before or [])][-10:] + [(w, True) for w in now]
+    W, ROW, TOP = 520, 34, 34 if title else 12
+    H = TOP + ROW * max(1, len(rows)) + 14
+    out = [f'<rect x="0" y="0" width="{W}" height="{H}" rx="10" fill="{BG}"/>']
+    if title:
+        out.append(f'<text x="16" y="22" fill="{FG}" font-size="13" font-family="sans-serif">{_esc(title)}</text>')
+    if not rows:
+        out.append(f'<text x="{W / 2}" y="{TOP + 20}" fill="{DIM}" font-size="12" text-anchor="middle" '
+                   f'font-family="sans-serif">No new wires in this step.</text>')
+    for i, (w, bright) in enumerate(rows):
+        y = TOP + i * ROW + ROW / 2
+        col = WIRE_COLORS.get(w.color.strip().lower(), HI) if bright else DIM
+        txt = FG if bright else DIM
+        op = "1" if bright else "0.55"
+        out.append(f'<g opacity="{op}">'
+                   f'<rect x="10" y="{y - 12}" width="190" height="24" rx="5" fill="none" stroke="{txt}"/>'
+                   f'<text x="105" y="{y + 4}" fill="{txt}" font-size="11.5" text-anchor="middle" '
+                   f'font-family="sans-serif">{_esc(w.frm)}</text>'
+                   f'<path d="M200 {y} C 240 {y}, 280 {y}, 320 {y}" stroke="{col}" stroke-width="{3 if bright else 2}" '
+                   f'fill="none"/><circle cx="200" cy="{y}" r="3" fill="{col}"/><circle cx="320" cy="{y}" r="3" '
+                   f'fill="{col}"/>'
+                   f'<rect x="320" y="{y - 12}" width="190" height="24" rx="5" fill="none" stroke="{txt}"/>'
+                   f'<text x="415" y="{y + 4}" fill="{txt}" font-size="11.5" text-anchor="middle" '
+                   f'font-family="sans-serif">{_esc(w.to)}</text>')
+        if w.note and bright:
+            out.append(f'<text x="260" y="{y - 6}" fill="{FG}" font-size="9.5" text-anchor="middle" '
+                       f'font-family="sans-serif">{_esc(w.note[:28])}</text>')
+        out.append('</g>')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">{"".join(out)}</svg>'

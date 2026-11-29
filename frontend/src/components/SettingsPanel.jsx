@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Btn, Disclosure, Panel } from './ui.jsx'
+import CalibrationSettings from './CalibrationSettings.jsx'
 
 export default function SettingsPanel({ state, overlay, setOverlay, act }) {
   const [open, setOpen] = useState(false)
   const [speed, setSpeed] = useState(50)
   const [minConf, setMinConf] = useState(0.6)
-  const [confirmCal, setConfirmCal] = useState(false)
   const s = state?.settings
   const manual = state?.arm?.mode === 'MANUAL'
 
@@ -19,7 +19,7 @@ export default function SettingsPanel({ state, overlay, setOverlay, act }) {
       {open && (
         <div id="settings-body" className="grid gap-4 p-4 text-sm sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="text-neutral-300">DUM-E movement speed: <b className="text-neutral-50">{speed}%</b></span>
+            <span className="text-neutral-300">Arm speed: <b className="text-neutral-50">{speed}%</b></span>
             <input type="range" min="10" max="100" step="5" value={speed} className="accent-cyan-500"
               onChange={(e) => setSpeed(+e.target.value)}
               onPointerUp={() => act('/api/settings', { speed })} onKeyUp={() => act('/api/settings', { speed })} />
@@ -43,27 +43,15 @@ export default function SettingsPanel({ state, overlay, setOverlay, act }) {
             </select>
           </label>
 
-          <div className="space-y-2 sm:col-span-2">
-            <h3 className="font-semibold text-neutral-200">Table calibration</h3>
-            <p className="text-neutral-300">Maps the camera image to the table. All four corner markers must be visible.</p>
-            <div className="flex items-center gap-2">
-              {!confirmCal
-                ? <Btn onClick={() => setConfirmCal(true)}>Calibrate table…</Btn>
-                : <>
-                    <span className="text-amber-200">Are all 4 markers visible?</span>
-                    <Btn variant="primary" onClick={() => { setConfirmCal(false); act('/api/calibrate/table') }}>Calibrate table</Btn>
-                    <Btn variant="ghost" onClick={() => setConfirmCal(false)}>Cancel</Btn>
-                  </>}
-            </div>
-          </div>
+          <CalibrationSettings state={state} act={act} />
 
           <div className="space-y-2 sm:col-span-2">
             <h3 className="font-semibold text-neutral-200">Arm calibration</h3>
             <p className="text-neutral-300">
-              In MANUAL: send DUM-E to a pad, jog the claw tip onto the pad’s dot with Manual controls, then press Record.
+              In MANUAL: send the arm to a pad, jog the claw tip onto the pad’s dot with Manual controls, then press Record.
               Do this for all four pads, then press Save calibration.
             </p>
-            {!manual && <p className="text-amber-200">Switch DUM-E to MANUAL first.</p>}
+            {!manual && <p className="text-amber-200">Switch the arm to MANUAL first.</p>}
             <div className="flex flex-wrap items-center gap-2">
               {(state?.layout?.pads || []).map((_, i) => (
                 <Btn key={i} disabled={!manual} onClick={() => act('/api/calibrate/arm/goto', { pad: i })}>Go to P{i + 1}</Btn>

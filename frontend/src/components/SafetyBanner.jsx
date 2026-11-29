@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Btn, Icon } from './ui.jsx'
 
-// Full-width alert for the states where DUM-E cannot move: E-stop, lost link, or waiting to re-home.
+// Full-width alert for the states where the arm cannot move: E-stop, lost link, or waiting to re-home.
 // Each one says what happened and the exact recovery, in order.
 export default function SafetyBanner({ arm, act }) {
   const [confirm, setConfirm] = useState(false)
@@ -10,15 +10,15 @@ export default function SafetyBanner({ arm, act }) {
   let tone, title, steps
   if (arm.estop) {
     tone = 'red'
-    title = 'Emergency stop is pressed. DUM-E’s servo power is cut.'
-    steps = ['Make sure nothing is in DUM-E’s way.', 'Release the E-stop button.', 'Re-home DUM-E.']
+    title = 'Emergency stop is pressed. The arm’s servo power is cut.'
+    steps = ['Make sure nothing is in the arm’s way.', 'Release the E-stop button.', 'Re-home the arm.']
   } else if (!arm.connected) {
     tone = 'red'
-    title = 'DUM-E is offline. Its watchdog has frozen the arm.'
-    steps = ['Check the arm’s USB cable and servo power.', 'Wait for the Arm status to come back.', 'Re-home DUM-E.']
+    title = 'The arm is offline. Its watchdog has frozen the arm.'
+    steps = ['Check the arm’s USB cable and servo power.', 'Wait for the Arm status to come back.', 'Re-home the arm.']
   } else if (arm.needs_rehome) {
     tone = 'amber'
-    title = 'DUM-E must re-home before it can move again.'
+    title = 'The arm must re-home before it can move again.'
     steps = null
   } else {
     return null
@@ -45,15 +45,15 @@ export default function SafetyBanner({ arm, act }) {
       <div className="ml-auto flex items-center gap-2">
         {!canHome && (
           <span className="text-sm font-semibold opacity-90">
-            {arm.estop ? 'Re-home becomes available once the E-stop is released.' : 'Re-home becomes available once DUM-E reconnects.'}
+            {arm.estop ? 'Re-home becomes available once the E-stop is released.' : 'Re-home becomes available once the arm reconnects.'}
           </span>
         )}
         {canHome && !confirm && (
-          <Btn size="lg" onClick={() => setConfirm(true)}>Re-home DUM-E…</Btn>
+          <Btn size="lg" onClick={() => setConfirm(true)}>Re-home the arm…</Btn>
         )}
         {canHome && confirm && (
           <>
-            <span className="text-base font-semibold">Is the area around DUM-E clear?</span>
+            <span className="text-base font-semibold">Is the area around the arm clear?</span>
             <Btn variant="primary" size="lg" disabled={!canHome}
               onClick={() => { setConfirm(false); act('/api/arm/home', { confirm: true }) }}>Yes, re-home</Btn>
             <Btn variant="ghost" size="lg" onClick={() => setConfirm(false)}>Cancel</Btn>

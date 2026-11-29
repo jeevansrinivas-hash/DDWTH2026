@@ -28,6 +28,7 @@ def _load_dotenv(path: Path) -> None:
 
 
 _load_dotenv(ROOT / ".env")
+_load_dotenv(ROOT.parent / ".env")  # also accept a .env one folder up (e.g. next to the cloned repo)
 
 PROJECTS_DIR = ROOT / "projects"
 DATA_DIR = Path(os.getenv("JARVIS_DATA_DIR", str(ROOT / "backend" / "data")))
@@ -112,12 +113,20 @@ class ArmCfg:
 
 @dataclass
 class Settings:
-    camera: str = field(default_factory=lambda: _env("JARVIS_CAMERA", "sim"))  # "sim" or OpenCV index
-    detector: str = field(default_factory=lambda: _env("JARVIS_DETECTOR", "auto"))  # auto|sim|yolo|none
+    camera: str = field(default_factory=lambda: _env("JARVIS_CAMERA", "sim"))  # sim | auto | 0, 1, ...
+    detector: str = field(default_factory=lambda: _env("JARVIS_DETECTOR", "auto"))  # auto|sim|yolo|world|gpt|none
+    gpt_detect_secs: float = field(default_factory=lambda: float(_env("JARVIS_GPT_DETECT_SECS", "3")))
+    world_weights: str = field(default_factory=lambda: _env("JARVIS_WORLD_MODEL", "yolov8s-worldv2.pt"))
+    world_extra: str = field(default_factory=lambda: _env("JARVIS_WORLD_EXTRA", ""))  # extra part names, comma list
+    # GPU detector finds parts, the vision model names them (and their exact model) from close-up crops
+    identify: bool = field(default_factory=lambda: _env("JARVIS_IDENTIFY", "on").lower() not in ("off", "0", "no"))
+    vision_model: str = field(default_factory=lambda: _env("JARVIS_VISION_MODEL", ""))  # default: OPENAI_MODEL
     yolo_weights: str = field(default_factory=lambda: _env(
         "JARVIS_YOLO_WEIGHTS", str(DATA_DIR / "models" / "parts.pt")))
     arm_port: str = field(default_factory=lambda: _env("JARVIS_ARM", "sim"))  # "sim" or COMx
     board_port: str = field(default_factory=lambda: _env("JARVIS_BOARD", "sim"))
+    # auto: draw a virtual arm on the live camera when the arm is simulated and the camera is real
+    virtual_arm_setting: str = field(default_factory=lambda: _env("JARVIS_VIRTUAL_ARM", "auto"))  # auto|on|off
     openai_model: str = field(default_factory=lambda: _env("OPENAI_MODEL", "gpt-5-mini"))
     sim_speed: float = field(default_factory=lambda: float(_env("JARVIS_SIM_SPEED", "1.0")))
     host: str = field(default_factory=lambda: _env("JARVIS_HOST", "127.0.0.1"))
@@ -128,6 +137,15 @@ class Settings:
     layout: Layout = field(default_factory=Layout)
     vision: VisionCfg = field(default_factory=VisionCfg)
     arm: ArmCfg = field(default_factory=ArmCfg)
+
+    @property
+    def virtual_arm(self) -> bool:
+        v = self.virtual_arm_setting.strip().lower()
+        if v in ("on", "1", "true", "yes"):
+            return True
+        if v in ("off", "0", "false", "no"):
+            return False
+        return self.arm_port == "sim" and self.camera != "sim"
 
     @property
     def any_sim(self) -> bool:

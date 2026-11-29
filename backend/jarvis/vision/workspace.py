@@ -29,12 +29,14 @@ class Track:
     stable: bool = False
     conf_avg: float = 0.0
     confirmed_by_user: bool = False
+    detail: str = ""
     hist: deque = field(default_factory=lambda: deque(maxlen=40))
 
     def as_json(self) -> dict:
         return {"id": self.id, "cls": self.cls, "name": name_of(self.cls), "conf": round(self.conf_avg, 2),
                 "bbox": [round(v, 1) for v in self.bbox], "x": round(self.x), "y": round(self.y),
-                "zone": self.zone, "stable": self.stable, "confirmed": self.confirmed_by_user}
+                "zone": self.zone, "stable": self.stable, "confirmed": self.confirmed_by_user,
+                "detail": self.detail}
 
 
 class Workspace:
@@ -84,7 +86,7 @@ class Workspace:
             x, y = self.calib.px_to_table(u, v)
             ov = self._override(x, y)
             if ov and ov != d.cls:
-                d = Detection(ov, max(d.conf, 0.9), d.bbox)
+                d = Detection(ov, max(d.conf, 0.9), d.bbox, d.detail)
             obs.append((d, x, y))
         pairs = []
         for oi, (d, x, y) in enumerate(obs):
@@ -103,13 +105,14 @@ class Workspace:
             d, x, y = obs[oi]
             t = self.tracks[tid]
             t.bbox, t.x, t.y, t.conf, t.last_seen = d.bbox, x, y, d.conf, ts
+            t.detail = d.detail or t.detail
             t.conf_avg = 0.8 * t.conf_avg + 0.2 * d.conf
             t.consec += 1
             t.hist.append((x, y))
         for oi, (d, x, y) in enumerate(obs):
             if oi in used_o:
                 continue
-            t = Track(next(self._ids), d.cls, d.conf, d.bbox, x, y, ts, ts, conf_avg=d.conf)
+            t = Track(next(self._ids), d.cls, d.conf, d.bbox, x, y, ts, ts, conf_avg=d.conf, detail=d.detail)
             t.hist.append((x, y))
             self.tracks[t.id] = t
         for t in list(self.tracks.values()):

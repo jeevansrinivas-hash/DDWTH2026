@@ -24,9 +24,9 @@ function describe(a, rows) {
   const move = MOVE_TEXT[a.status] || null
   const handWait = a.status?.startsWith('waiting: hand')
 
-  if (!a.connected) return { tone: 'bad', title: 'DUM-E is offline', detail: 'The arm isn’t answering. See the banner above.' }
+  if (!a.connected) return { tone: 'bad', title: 'The arm is offline', detail: 'The arm isn’t answering. See the banner above.' }
   if (a.estop) return { tone: 'bad', title: 'Emergency stop is on', detail: 'Servo power is cut. See the banner above.' }
-  if (a.needs_rehome) return { tone: 'warn', title: 'DUM-E needs to re-home', detail: 'It won’t move until it re-homes. See the banner above.' }
+  if (a.needs_rehome) return { tone: 'warn', title: 'The arm needs to re-home', detail: 'It won’t move until it re-homes. See the banner above.' }
 
   const act = a.action || ''
   let title = null
@@ -46,12 +46,16 @@ function describe(a, rows) {
   if (title) {
     return {
       tone: handWait ? 'warn' : 'busy', title, stage,
-      detail: handWait ? 'Waiting: your hand is near where DUM-E is reaching.' : move,
+      detail: handWait ? 'Waiting: your hand is near where the arm is reaching.' : move,
     }
   }
 
-  // Not moving: describe what DUM-E holds, if anything.
-  if (a.hold_state === 'handoff') return { tone: 'hold', title: `Holding ${name(a.holding)} at the handoff pad`, detail: 'Take it, then press Release or say “release”.' }
+  // Not moving: describe what the arm holds, if anything.
+  if (a.hold_state === 'handoff') {
+    return a.virtual
+      ? { tone: 'hold', title: `Showing you ${name(a.holding)}`, detail: 'Pick up the real one from the table, then press Release or say “release”.' }
+      : { tone: 'hold', title: `Holding ${name(a.holding)} at the handoff pad`, detail: 'Take it, then press Release or say “release”.' }
+  }
   if (a.hold_state === 'inspect') return { tone: 'warn', title: `Can’t confirm the grip on ${name(a.holding)}`, detail: 'Check the claw. Continue brings it to you; Release drops it here.' }
   if (a.hold_state === 'wire_open') return { tone: 'hold', title: 'Claw open at the handoff pad', detail: 'Place the wire between the jaws, then press Grip or say “grip”.' }
   if (a.hold_state === 'wire') return { tone: 'hold', title: 'Holding your wire', detail: 'Press Release or say “release” when you’re done.' }
@@ -60,8 +64,8 @@ function describe(a, rows) {
   return {
     tone: 'idle', title: 'Ready',
     detail: last || (a.mode === 'AUTO'
-      ? 'In AUTO, DUM-E fetches each step’s parts from the pickup pads.'
-      : 'In MANUAL, DUM-E moves only when you ask.'),
+      ? (a.virtual ? 'In AUTO, the arm shows you each step’s parts on the camera, one at a time.' : 'In AUTO, the arm fetches each step’s parts from the pickup pads.')
+      : 'In MANUAL, the arm moves only when you ask.'),
   }
 }
 
@@ -113,7 +117,7 @@ function JointRow({ i, value, limits, disabled, act }) {
   )
 }
 
-// DUM-E's live state, the controls that fit this moment, its mode, and the manual jog controls.
+// the arm's live state, the controls that fit this moment, its mode, and the manual jog controls.
 export default function DumePanel({ state, act }) {
   const [manualOpen, setManualOpen] = useState(false)
   const a = state?.arm
@@ -121,14 +125,16 @@ export default function DumePanel({ state, act }) {
   const d = describe(a, state.parts)
   const manual = a.mode === 'MANUAL'
   const jogDisabled = !manual || a.busy || !a.connected || a.needs_rehome
-  // While DUM-E can't move, the banner owns recovery; no arm buttons here that would only fail.
+  // While the arm can't move, the banner owns recovery; no arm buttons here that would only fail.
   const live = a.connected && !a.estop && !a.needs_rehome
 
   return (
     <section aria-labelledby="dume-title" className="rounded-lg border border-neutral-800 bg-neutral-900">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-3">
         <div className="min-w-0 flex-1 space-y-1.5" aria-live="polite">
-          <h2 id="dume-title" className="text-sm font-semibold tracking-wide text-neutral-300">DUM-E</h2>
+          <h2 id="dume-title" className="text-sm font-semibold tracking-wide text-neutral-300">
+            Robot arm{a.virtual && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-200 ring-1 ring-amber-500/40">virtual: shown on the camera</span>}
+          </h2>
           <p className={`text-2xl font-semibold leading-tight text-balance ${TONE[d.tone]}`}>{d.title}</p>
           {d.detail && <p className="text-base text-neutral-300 text-pretty">{d.detail}</p>}
           {d.stage != null && <FetchTrack stage={d.stage} />}
@@ -157,7 +163,7 @@ export default function DumePanel({ state, act }) {
       {manualOpen && (
         <div id="dume-manual" className="grid gap-4 border-t border-neutral-800 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="space-y-2">
-            {!manual && <p className="text-sm text-amber-200">Switch DUM-E to MANUAL to jog joints.</p>}
+            {!manual && <p className="text-sm text-amber-200">Switch the arm to MANUAL to jog joints.</p>}
             {a.joints.map((v, i) => <JointRow key={i} i={i} value={v} limits={a.limits[i]} disabled={jogDisabled} act={act} />)}
             <div className="flex flex-wrap gap-2 pt-1">
               <Btn disabled={jogDisabled} onClick={() => act('/api/arm/claw', { open: true })}>Open claw</Btn>

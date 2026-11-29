@@ -16,15 +16,15 @@ The current planning prompt asks for short beginner explanations.
 
 ## Product Purpose
 
-JARVIS & DUM-E is a camera-guided electronics assistant. JARVIS (software) reads a project and its manual,
-detects parts, gives one step at a time with a schematic, and verifies each step with evidence. DUM-E (an
+Octo is a camera-guided electronics assistant. Octo (the software) reads a project and its manual,
+detects parts, gives one step at a time with a schematic, and verifies each step with evidence. The arm (an
 ESP32-S3 robot arm) points to parts, fetches them, and holds things for the builder.
 
 The current success goal is a judged demo that its audience understands quickly.
 
 ## Positioning
 
-The assistant gives physical help: DUM-E points to, fetches and holds real parts while JARVIS guides the
+The assistant gives physical help: the arm points to, fetches and holds real parts while Octo guides the
 build.
 
 ## Operating Context
@@ -60,7 +60,7 @@ Open hardware decisions (see README, "Hardware-dependent decisions still open"):
 
 ## Brand Commitments
 
-- Names: "JARVIS & DUM-E". JARVIS is the software, DUM-E is the arm.
+- Name: "Octo". Octo is the software; the robot arm is just "the arm".
 - A STOP button, with the Esc shortcut, stays visible and reachable.
 - Voice input and read-aloud output stay.
 - Simulator and fault-injection controls stay in the UI for rehearsal.
@@ -77,6 +77,6 @@ Open hardware decisions (see README, "Hardware-dependent decisions still open"):
 ## Product Principles
 
 1. A judge at the laptop can tell what is happening, and what happens next, at a glance.
-2. DUM-E's physical help is the visible centre of the experience.
+2. The arm's physical help is the visible centre of the experience.
 3. Stopping the arm is always one action away.
 4. Show only what is true: "verified" rests on evidence, and simulated parts are marked as simulated.

@@ -1,6 +1,8 @@
 """Deterministic task validation. GPT asks for 'fetch the switch'; this decides whether that is allowed."""
 from __future__ import annotations
 
+import math
+
 from dataclasses import asdict, dataclass
 
 from ..catalog import PARTS, name_of
@@ -32,24 +34,30 @@ class ArmReadiness:
 
 def check_ready(a: ArmReadiness, *, require_auto: bool = False, allow_holding: bool = False) -> Verdict | None:
     if not a.connected:
-        return Verdict(False, "arm_offline", "DUM-E is offline. Check its USB cable, then re-home.")
+        return Verdict(False, "arm_offline", "The arm is offline. Check its USB cable, then re-home.")
     if a.estop:
         return Verdict(False, "estop", "The emergency stop is pressed. Release it, then re-home.")
     if a.needs_rehome:
-        return Verdict(False, "needs_rehome", "DUM-E needs to be re-homed before it moves (Home, then confirm).")
+        return Verdict(False, "needs_rehome", "The arm needs to be re-homed before it moves (Home, then confirm).")
     if a.paused:
-        return Verdict(False, "paused", "DUM-E is paused. Resume first.")
+        return Verdict(False, "paused", "The arm is paused. Resume first.")
     if require_auto and a.mode != "AUTO":
         return Verdict(False, "not_auto", "Automatic fetching is off (MANUAL mode).")
     if a.busy:
-        return Verdict(False, "busy", "DUM-E is busy with another action.")
+        return Verdict(False, "busy", "The arm is busy with another action.")
     if a.holding and not allow_holding:
-        return Verdict(False, "holding", f"DUM-E is still holding the {name_of(a.holding)}. Say \"release\" first.")
+        return Verdict(False, "holding", f"The arm is still holding the {name_of(a.holding)}. Say \"release\" first.")
     return None
 
 
+VIRTUAL_REACH_MM = (60.0, 700.0)  # how far the on-camera virtual arm reaches from its base
+
+
 def validate_fetch(track, a: ArmReadiness, kin: Kinematics, layout: Layout, vcfg: VisionCfg, acfg: ArmCfg,
-                   hand_near: bool, require_auto: bool = False) -> Verdict:
+                   hand_near: bool, require_auto: bool = False, virtual: bool = False) -> Verdict:
+    """virtual: the arm is drawn on the camera instead of moving for real. The physical-arm rules that only exist
+    because of its fixed reach (pickup pads, reach ring, catalog grip heights) are relaxed; everything else
+    (calibration, confidence, stability, build area, hands) still applies."""
     v = check_ready(a, require_auto=require_auto)
     if v:
         return v
@@ -57,7 +65,7 @@ def validate_fetch(track, a: ArmReadiness, kin: Kinematics, layout: Layout, vcfg
         return Verdict(False, "uncalibrated", "The camera isn't calibrated to the table, so I can't locate parts.")
     if track is None:
         return Verdict(False, "not_detected", "I can't see that part on the table.")
-    info = PARTS.get(track.cls)
+    info = PARTS.get(track.cls) or ({"pickable": True, "grip_h": 10.0} if virtual else None)
     name = name_of(track.cls)
     if not info or not info["pickable"]:
         return Verdict(False, "not_pickable", f"The claw can't handle the {name}. I can point to it instead.")
@@ -68,6 +76,13 @@ def validate_fetch(track, a: ArmReadiness, kin: Kinematics, layout: Layout, vcfg
         return Verdict(False, "not_stable", f"The {name} hasn't been still long enough to locate it reliably.")
     if track.zone == "build":
         return Verdict(False, "installed", f"The {name} is already in the build area.")
+    if virtual:
+        r = math.hypot(track.x, track.y)
+        if not VIRTUAL_REACH_MM[0] <= r <= VIRTUAL_REACH_MM[1]:
+            return Verdict(False, "not_reachable", f"The {name} is {r:.0f} mm from my base, out of reach.")
+        if hand_near:
+            return Verdict(False, "hand_in_path", f"Your hand is near the {name}. Move it away and ask again.")
+        return Verdict(True, "ok", f"Fetching the {name}.")
     if not track.zone.startswith("pad"):
         return Verdict(False, "not_in_pickup_zone",
                        f"The {name} is outside my reach. Put it on one of the marked pickup pads "

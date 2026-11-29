@@ -1,1 +1,1 @@
-"""JARVIS & DUM-E backend."""
+"""Octo backend."""

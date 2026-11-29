@@ -1,4 +1,4 @@
-"""JSON-lines links to the two ESP32s (DUM-E arm and project-board verifier). See docs/protocol.md."""
+"""JSON-lines links to the two ESP32s (robot arm and project-board verifier). See docs/protocol.md."""
 from __future__ import annotations
 
 import asyncio
@@ -127,7 +127,7 @@ class LineLink:
 
 class ArmLink(LineLink):
     def __init__(self, transport, log) -> None:
-        super().__init__(transport, log, "DUM-E")
+        super().__init__(transport, log, "robot arm")
         self.connected = False
         self.joints = [90.0, 80.0, 15.0, 90.0]
         self.moving = self.locked = self.estop = False
@@ -141,9 +141,9 @@ class ArmLink(LineLink):
         self._task = asyncio.create_task(self._heartbeat())
         try:
             self.info = await self.request({"cmd": "whoami"}, timeout=3)
-            self.log.add("hw", f"DUM-E firmware: {self.info.get('fw', '?')}")
+            self.log.add("hw", f"Arm firmware: {self.info.get('fw', '?')}")
         except LinkError as e:
-            self.log.add("error", f"DUM-E whoami failed: {e}")
+            self.log.add("error", f"The arm whoami failed: {e}")
 
     def _telemetry(self, msg: dict) -> None:
         if msg.get("done") and "j" in msg:
@@ -155,7 +155,7 @@ class ArmLink(LineLink):
             self.estop = bool(msg.get("es"))
         elif "evt" in msg:
             evt = msg["evt"]
-            self.log.add("hw" if evt not in ("estop", "comm_lost") else "error", f"DUM-E event: {evt}")
+            self.log.add("hw" if evt not in ("estop", "comm_lost") else "error", f"The arm event: {evt}")
             if evt == "estop":
                 self.estop = True
             if evt == "comm_lost":
@@ -163,7 +163,7 @@ class ArmLink(LineLink):
             if self.on_event:
                 self.on_event(evt, msg)
         elif "err" in msg:
-            self.log.add("error", f"DUM-E error: {msg['err']}", id=msg.get("id"))
+            self.log.add("error", f"Arm error: {msg['err']}", id=msg.get("id"))
 
     async def _heartbeat(self) -> None:
         while True:
@@ -172,7 +172,7 @@ class ArmLink(LineLink):
             up = self.opened and time.monotonic() - self.last_rx < 1.0
             if up != self.connected:
                 self.connected = up
-                self.log.add("hw" if up else "error", "DUM-E link up" if up else "DUM-E link lost")
+                self.log.add("hw" if up else "error", "Arm link up" if up else "Arm link lost")
                 if self.on_event:
                     self.on_event("online" if up else "offline", {})
 

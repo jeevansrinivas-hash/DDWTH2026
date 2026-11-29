@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .catalog import BOARDS, PARTS, name_of
 
@@ -18,6 +18,15 @@ class Check(BaseModel):
     out_pin: int | None = None
 
 
+class Wire(BaseModel):
+    """One connection for a step's wiring diagram, e.g. ESP32 GPIO 25 -> resistor leg 1."""
+    model_config = ConfigDict(populate_by_name=True)
+    frm: str = Field("", alias="from")
+    to: str = ""
+    color: str = ""
+    note: str = ""
+
+
 class Step(BaseModel):
     id: int
     title: str
@@ -26,6 +35,8 @@ class Step(BaseModel):
     parts_needed: list[str] = Field(default_factory=list)
     check: Check = Field(default_factory=Check)
     schematic: str | None = None  # stage id understood by schematic.py
+    wiring: list[Wire] = Field(default_factory=list)  # connections for the generic wiring diagram
+    caution: str = ""  # step-specific safety note from the planner (rule-based notes are added on top)
 
 
 class PartReq(BaseModel):
@@ -45,6 +56,7 @@ class ProjectPlan(BaseModel):
     steps: list[Step] = Field(default_factory=list)
     source: str = "curated"
     notes: list[str] = Field(default_factory=list)
+    tips: list[str] = Field(default_factory=list)  # better or safer part suggestions
 
     def substitute(self, missing: str, sub: str) -> None:
         old_name, new_name = name_of(missing), name_of(sub)
@@ -68,8 +80,13 @@ def sanitize_plan(plan: ProjectPlan) -> ProjectPlan:
     plan.board = board.id
     for p in plan.parts:
         p.supported = p.cls in PARTS
+    plan.tips = [str(t)[:200] for t in plan.tips if str(t).strip()][:3]
     for i, s in enumerate(plan.steps):
         s.id = i + 1
+        s.wiring = [w for w in s.wiring if w.frm.strip() and w.to.strip()][:12]
+        for w in s.wiring:
+            w.frm, w.to, w.color, w.note = w.frm[:48], w.to[:48], w.color[:16], w.note[:60]
+        s.caution = s.caution[:240]
         s.parts_needed = [c for c in s.parts_needed if c in PARTS]
         c = s.check
         ok = True

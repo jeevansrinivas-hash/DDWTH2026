@@ -9,6 +9,7 @@ import SafetyBanner from './components/SafetyBanner.jsx'
 import SettingsPanel from './components/SettingsPanel.jsx'
 import SimPanel from './components/SimPanel.jsx'
 import TopBar from './components/TopBar.jsx'
+import TrainingPanel from './components/TrainingPanel.jsx'
 import { Icon } from './components/ui.jsx'
 
 export default function App() {
@@ -46,7 +47,7 @@ export default function App() {
       {state && <SafetyBanner arm={state.arm} act={act} />}
       {!state ? (
         <div className="grid flex-1 place-items-center text-base text-neutral-300" role="status">
-          {connected ? 'Loading the workbench…' : 'Connecting to the JARVIS backend…'}
+          {connected ? 'Loading the workbench…' : 'Connecting to the Octo backend…'}
         </div>
       ) : (
         <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(24rem,1fr)] lg:overflow-hidden">
@@ -55,6 +56,7 @@ export default function App() {
             <CameraPanel state={state} dets={dets} highlight={highlight} overlay={overlay}
               selected={selected} setSelected={setSelected} act={act} />
             <SettingsPanel state={state} overlay={overlay} setOverlay={setOverlay} act={act} />
+            {!state.sim_camera && <TrainingPanel state={state} act={act} />}
             {state.sim && <SimPanel state={state} act={act} />}
           </div>
           <ChatPanel state={state} chat={chat} dets={dets} act={act} toast={toast}

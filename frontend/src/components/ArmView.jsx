@@ -1,4 +1,4 @@
-// Side (r-z) and top (x-y) views of DUM-E from live joint telemetry. Works for the sim and the real arm.
+// Side (r-z) and top (x-y) views of the arm from live joint telemetry. Works for the sim and the real arm.
 export default function ArmView({ arm, layout }) {
   if (!arm?.pose || !layout) return null
   const p = arm.pose
@@ -22,7 +22,7 @@ export default function ArmView({ arm, layout }) {
         <circle cx={sx(0)} cy={sz(p.shoulder_h)} r="4" fill="#fafafa" />
         <text x="6" y="12" fill="#a3a3a3" fontSize="9">side · θ {p.theta}° · tip z {p.tip[2]} mm</text>
       </svg>
-      <svg viewBox={`0 0 ${800 * T} ${600 * T}`} className="h-36 w-auto rounded bg-neutral-950 ring-1 ring-neutral-800" aria-label="Arm top view">
+      <svg viewBox={`0 0 ${(layout.table_x[1] - layout.table_x[0]) * T} ${(layout.table_y[1] - layout.table_y[0]) * T}`} className="h-36 w-auto rounded bg-neutral-950 ring-1 ring-neutral-800" aria-label="Arm top view">
         <rect x={tx(bx1)} y={ty(by2)} width={(bx2 - bx1) * T} height={(by2 - by1) * T} fill="none" stroke="#4d7c0f" strokeDasharray="3 2" />
         <text x={tx(bx1) + 3} y={ty(by2) + 9} fill="#65a30d" fontSize="7">BUILD (keep-out)</text>
         {layout.pads.map(([x, y], i) => (

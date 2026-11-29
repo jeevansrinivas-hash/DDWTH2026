@@ -8,8 +8,8 @@ function systems(state, connected) {
   const v = state?.vision
   const ai = state?.ai
   return [
-    { key: 'backend', label: 'JARVIS backend', ok: connected, value: connected ? 'Connected' : 'Offline, reconnecting…' },
-    { key: 'arm', label: 'DUM-E arm', ok: !!a?.connected, value: a?.connected ? `Connected · ${a.port}` : `Offline · ${a?.port ?? 'unknown port'}` },
+    { key: 'backend', label: 'Octo backend', ok: connected, value: connected ? 'Connected' : 'Offline, reconnecting…' },
+    { key: 'arm', label: 'Robot arm', ok: !!a?.connected, value: a?.connected ? `Connected · ${a.port}` : `Offline · ${a?.port ?? 'unknown port'}` },
     { key: 'board', label: 'Project board', ok: !!b?.connected, value: b?.connected ? `Connected · ${b.chip ?? b.port}` : `Offline · ${b?.port ?? 'unknown port'}` },
     { key: 'camera', label: 'Camera', ok: !v?.camera_error, value: v?.camera_error ? v.camera_error : `${v?.camera ?? '?'} · ${v?.fps ?? 0} fps` },
     ai?.online
@@ -62,7 +62,7 @@ export default function TopBar({ state, connected, onStop, onLogs, logsOpen }) {
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-900 px-4 py-2">
       <h1 className="text-lg font-semibold tracking-wide">
-        JARVIS <span className="text-neutral-400">&amp;</span> DUM-E
+        Octo
       </h1>
       <SystemsMenu state={state} connected={connected} />
       {state?.sim && (

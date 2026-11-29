@@ -7,7 +7,9 @@ __pycache__/
 # Runtime data
 backend/data/logs/
 backend/data/calibration.json
+backend/data/calibration_ref.jpg
 backend/data/models/*.pt
+backend/*.pt
 runs/
 dataset/
 aruco_markers/
@@ -19,3 +21,12 @@ frontend/dist/
 # Secrets / editor
 .env
 .vscode/settings.json
+
+# Big model weights (downloaded automatically, too big for GitHub)
+weights/
+*.pt
+
+# Local helper that commits and pushes
+push.bat
+push_log.txt
+commitmsg.txt

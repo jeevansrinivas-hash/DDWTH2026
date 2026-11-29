@@ -37,6 +37,13 @@ class ArmController:
         self.hold_reminded = False
         self.highlight: Callable[[int], None] = lambda tid: None
         link.on_event = self._on_link_event
+        # Virtual arm: drawn on the live camera when there's no physical arm. The simulated servos still run
+        # (timing, pause, E-stop, hand guard), but the drawn claw goes to the real position of each part.
+        self.virtual = False
+        self._vpart: tuple[float, float, float] | None = None  # part being fetched / pointed at: x, y, grip z
+        self.vtip: tuple[float, float, float] = self._virtual_rest()
+        self.vclaw = "closed"
+        self.vfrom: tuple[float, float] | None = None  # where the held part was picked up (the twin hides it there)
 
     # ---- state -----------------------------------------------------------------
     @property
@@ -58,14 +65,57 @@ class ArmController:
     def _claw_now(self) -> float:
         return self.link.joints[2] - self.kin.offsets[2]
 
+    # ---- virtual arm -------------------------------------------------------------
+    VSAFE_Z = 150.0  # travel height of the virtual claw
+
+    def _virtual_rest(self) -> tuple[float, float, float]:
+        """Folded up beside the base, so the idle arm doesn't look like it's reaching for a part."""
+        a = math.radians(self.servo.home_phi)
+        return 140 * math.sin(a), 140 * math.cos(a), 200.0
+
+    def _kin_tip(self, phi: float, theta: float) -> tuple[float, float, float]:
+        r, z = self.kin.tip_rz(theta)
+        x, y = self.kin.xy(phi, r)
+        return x, y, z
+
+    def _virtual_target(self, label: str, phi: float, theta: float) -> tuple[float, float, float]:
+        """Where the drawn claw goes for this move. Moves about a part use the part's real position; anything
+        else (home, handoff, jogging) follows the arm's own geometry."""
+        x, y, z = self.vtip
+        if label == "raise":
+            return x, y, max(z, self.VSAFE_Z)
+        if label == "home":
+            return self._virtual_rest()
+        p = self._vpart
+        if p is None or label == "to handoff":
+            return self._kin_tip(phi, theta)
+        px, py, pz = p
+        return {
+            "rotate to pad": (px, py, self.VSAFE_Z), "rotate": (px, py, self.VSAFE_Z),
+            "approach": (px, py, pz + self.cfg.approach_clearance), "descend": (px, py, pz),
+            "grip": (px, py, pz), "lift": (px, py, pz + self.cfg.lift_clearance),
+            "inspect": (px, py, self.VSAFE_Z), "point": (px, py, pz + self.layout.hover_height),
+        }.get(label, (x, y, z))
+
+    def _virtual_clamp(self, phi: float) -> float:
+        """The drawn arm reaches the part directly; keep the simulated servos inside their safe range."""
+        lo = max(self.S.geo.base_min_deg, self.S.geo.keepout_phi[1] + 0.5)
+        return min(self.S.geo.base_max_deg, max(lo, phi))
+
+    def virtual_snapshot(self) -> dict | None:
+        if not self.virtual:
+            return None
+        return {"tip": [round(v, 1) for v in self.vtip], "claw": self.vclaw, "holding": self.holding,
+                "action": self.action, "status": self.status}
+
     # ---- link events -----------------------------------------------------------
     def _on_link_event(self, evt: str, msg: dict) -> None:
         if evt in ("offline", "comm_lost", "estop"):
             if self.busy:
                 self.task.cancel()
             self.needs_rehome = True
-            text = {"offline": "Lost contact with DUM-E. The firmware watchdog has frozen the arm.",
-                    "comm_lost": "DUM-E's watchdog tripped (no heartbeat). Arm frozen.",
+            text = {"offline": "Lost contact with the arm. The firmware watchdog has frozen the arm.",
+                    "comm_lost": "The arm's watchdog tripped (no heartbeat). Arm frozen.",
                     "estop": "Emergency stop pressed. Servo power is cut."}[evt]
             self.say(text + " Re-home it (Home, then confirm) once it's safe.", kind="warn")
             self._set_status(evt)
@@ -96,13 +146,19 @@ class ArmController:
             self._set_status("error")
         finally:
             self.action = None
+            self._vpart = None
             self.on_change()
 
     async def _move(self, phi: float, theta: float, claw: float, label: str, spd: int | None = None,
                     guard: Callable[[], bool] | None = None) -> None:
+        if self.virtual:
+            self.vtip = self._virtual_target(label, phi, theta)
+            self.vclaw = "open" if claw > (self.servo.claw_open + self.servo.claw_closed) / 2 else "closed"
+            phi = self._virtual_clamp(phi)
+            self.on_change()
         j = self.kin.to_servo(phi, theta, claw)
         if not self.kin.within_limits(j):
-            raise ActionAbort(f"Move '{label}' would exceed DUM-E's joint limits; cancelled.")
+            raise ActionAbort(f"Move '{label}' would exceed the arm's joint limits; cancelled.")
         if self.kin.phi_in_keepout(phi):
             raise ActionAbort(f"Move '{label}' would sweep over the build area; cancelled.")
         while True:
@@ -162,7 +218,7 @@ class ArmController:
 
     def resume(self) -> Verdict:
         if not self.paused:
-            return Verdict(False, "not_paused", "DUM-E isn't paused.")
+            return Verdict(False, "not_paused", "The arm isn't paused.")
         self.paused = False
         self.on_change()
         return Verdict(True, "ok", "Resuming.")
@@ -181,11 +237,11 @@ class ArmController:
 
     def request_home(self, confirm: bool) -> Verdict:
         if not self.link.connected:
-            return Verdict(False, "arm_offline", "DUM-E is offline.")
+            return Verdict(False, "arm_offline", "The arm is offline.")
         if self.link.estop:
             return Verdict(False, "estop", "Release the emergency stop first.")
         if (self.needs_rehome or self.link.locked) and not confirm:
-            return Verdict(False, "confirm", "Confirm the area around DUM-E is clear, then re-home.")
+            return Verdict(False, "confirm", "Confirm the area around the arm is clear, then re-home.")
         if self.busy:
             self.stop("home")
         self._launch("home", self._home())
@@ -210,33 +266,36 @@ class ArmController:
 
     async def _point(self, cls: str, x: float, y: float) -> None:
         r, phi = self.kin.polar(x, y)
+        self._vpart = (x, y, PARTS.get(cls, {}).get("grip_h", 10.0))
         th = self.kin.theta_for_height(self.layout.hover_height)
         r_tip = self.kin.tip_rz(th)[0]
         cur_phi, _ = self._current()
         await self._move(cur_phi, self.servo.home_theta, self.servo.claw_closed, "raise")
         await self._move(phi, self.servo.home_theta, self.servo.claw_closed, "rotate")
         await self._move(phi, th, self.servo.claw_closed, "point")
-        if abs(r_tip - r) > 80:
+        if abs(r_tip - r) > 80 and not self.virtual:
             self.say(f"I'm pointing along the {name_of(cls)}'s direction. It's "
                      f"{'closer' if r < r_tip else 'further'} than my hover reach; it's also highlighted.")
         await asyncio.sleep(3.0)
+        self._vpart = None
         await self._move(self.servo.home_phi, self.servo.home_theta, self.servo.claw_closed, "home")
 
     # ---- fetch -------------------------------------------------------------------
     def request_fetch(self, track, auto: bool = False) -> Verdict:
         hand = track is not None and self.ws.hand_near(track.x, track.y, self.cfg.hand_guard_mm)
         v = validate_fetch(track, self.readiness(), self.kin, self.layout, self.S.vision, self.cfg, hand,
-                           require_auto=auto)
+                           require_auto=auto, virtual=self.virtual)
         if v.ok:
             self.highlight(track.id)
             self._launch(f"fetch {track.cls}", self._fetch(track.cls, (track.x, track.y), track.zone))
-            self.say(v.message + " Watch your hands near the pads.")
+            self.say(v.message + (" Watch the camera view." if self.virtual else " Watch your hands near the pads."))
         return v
 
     async def _fetch(self, cls: str, xy: tuple[float, float], pad: str, attempt: int = 0) -> None:
         name = name_of(cls)
-        z = PARTS[cls]["grip_h"]
+        z = PARTS.get(cls, {}).get("grip_h", 10.0)
         r, phi = self.kin.polar(*xy)
+        self._vpart = (xy[0], xy[1], z)
         if attempt:
             phi += math.degrees(3.0 / r)  # 3 mm sideways adjustment on retry
         th_grip = self.kin.theta_for_height(z)
@@ -257,12 +316,15 @@ class ArmController:
         await self._move(insp, safe, cls_, "inspect")
         result, where = await self._verify_grip(cls, xy, t_start)
         self.log.add("verify", f"Grip check for {name}: {result}")
+        self._vpart = None
+        self.vfrom = xy if result == "ok" else None
         if result == "ok":
             hphi, hth = self.kin.handoff_pose(self.layout)
             await self._move(hphi, hth, cls_, "to handoff")
             self.holding, self.hold_state = cls, "handoff"
             self.hold_since, self.hold_reminded = time.monotonic(), False
-            self.say(f"Holding the {name} at the handoff pad. Take it and say \"release\".")
+            self.say(f"Holding the {name} at the handoff pad. Take it and say \"release\"." if not self.virtual else
+                     f"Here's the {name}, presented at the handoff spot. Pick up the real one, then say \"release\".")
             return
         if result == "missed":
             if attempt == 0:
@@ -286,6 +348,8 @@ class ArmController:
 
     async def _verify_grip(self, cls: str, xy: tuple[float, float], t_start: float):
         await asyncio.sleep(self.cfg.grip_check_s)
+        if self.virtual:  # nothing physical moved; the camera can't confirm a virtual grip
+            return "ok", None
         if self.ws.find(cls, near=xy, radius=self.layout.pad_radius, max_age=0.3, zones=None):
             return "missed", None
         seen = self.ws.find(cls, zones=("claw",), max_age=self.cfg.grip_check_s)
@@ -352,9 +416,9 @@ class ArmController:
         if not self.hold_state and self.mode != "MANUAL":
             return Verdict(False, "not_holding", "I'm not holding anything.")
         if self.busy:
-            return Verdict(False, "busy", "DUM-E is still moving.")
+            return Verdict(False, "busy", "The arm is still moving.")
         if not self.link.connected:
-            return Verdict(False, "arm_offline", "DUM-E is offline.")
+            return Verdict(False, "arm_offline", "The arm is offline.")
         self._launch("release", self._release())
         return Verdict(True, "ok", "Releasing.")
 
@@ -425,7 +489,7 @@ class ArmController:
             "busy": self.busy, "action": self.action, "holding": self.holding, "hold_state": self.hold_state,
             "needs_rehome": self.needs_rehome or self.link.locked, "estop": self.link.estop,
             "paused": self.paused, "status": self.status, "speed": self.speed, "mode": self.mode,
-            "limits": self.servo.limits,
+            "limits": self.servo.limits, "virtual": self.virtual_snapshot(),
             "pose": {"phi": round(phi, 1), "theta": round(theta, 1), "tip": [round(x), round(y), round(z)],
                      "tip_rz": [round(r), round(z)], "elbow_rz": [round(er), round(ez)],
                      "shoulder_h": self.S.geo.shoulder_height},

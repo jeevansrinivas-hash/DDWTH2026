@@ -13,17 +13,38 @@ dependencies = [
     "pypdf>=5.0",
     "pydantic>=2.8",
     "python-multipart>=0.0.12",
+    "cv2-enumerate-cameras>=1.4; sys_platform == 'win32'",  # camera names, both Windows camera systems (finds Iriun)
 ]
 
 [project.optional-dependencies]
-# Real-camera detection. Not needed for the simulated workbench.
-vision = ["ultralytics>=8.3", "mediapipe>=0.10"]
+# Real-camera detection on the GPU (YOLO and YOLO-World). Not needed for the simulated workbench.
+# On Windows, torch comes from PyTorch's CUDA index (see [tool.uv.sources]); the PyPI build is CPU-only there.
+vision = [
+    "ultralytics>=8.3",
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "clip @ git+https://github.com/ultralytics/CLIP.git",  # YOLO-World turns part names into search terms
+]
+# Hand detection for the arm's hand guard. Kept separate: mediapipe pulls in a second OpenCV build.
+hands = ["mediapipe>=0.10"]
 
 [project.scripts]
 jarvis = "jarvis.main:run"
 
 [dependency-groups]
 dev = ["pytest>=8.3"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"  # CUDA 12.8: RTX 20xx to 50xx, needs an NVIDIA driver from 2025 or newer
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [build-system]
 requires = ["hatchling"]
